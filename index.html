@@ -286,7 +286,7 @@ function importJSON() {
 function triggerJSONUpload() {
   document.getElementById("jsonFileInput").click();
 }
-	
+document.getElementById("jsonFileInput").addEventListener("change", importJSON);	
   </script>
 </body>
 </html>
