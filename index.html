@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Megtakarítás Kalkulátor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { background-color: #1e1e2f; color: #e0e0e0; }
+    input, select { background-color: #2a2a3f; color: #e0e0e0; border-color: #444; }
+    .bg-white { background-color: #2a2a3f !important; }
+    .text-gray-500 { color: #aaa !important; }
+    .text-gray-900 { color: #e0e0e0 !important; }
+    button { transition: background-color 0.2s; }
+  </style>
+</head>
+
+<body>
+  <main class="max-w-7xl mx-auto p-6 grid md:grid-cols-[300px_1fr_300px]
+ gap-6 min-h-screen items-start">
+
+    <!-- BAL OSZLOP – fő beviteli mezők -->
+    <section class="bg-white p-7 rounded-2xl shadow space-y-3 max-w-sm">
+      <h1 class="text-xl font-semibold -mb-0">Befektetés tervezet</h1>
+
+      <label class="block">
+        <span class="text-sm font-medium">Kezdőtőke (Ft)</span>
+        <input id="initialCapital" type="number" value="0" class="w-full border rounded-xl px-3 py-2">
+      </label>
+
+      <label class="block">
+        <span class="text-sm font-medium">Havi befizetés (Ft)</span>
+        <input id="monthlyPayment" type="number" value="30000" class="w-full border rounded-xl px-3 py-2">
+      </label>
+
+      <label class="block">
+        <span class="text-sm font-medium">Futamidő (év)</span>
+        <input id="years" type="number" value="30" class="w-full border rounded-xl px-3 py-2">
+      </label>
+
+      <label class="block">
+        <span class="text-sm font-medium">Éves kamat (%)</span>
+        <input id="interestRate" type="number" value="7" step="0.1" class="w-full border rounded-xl px-3 py-2">
+      </label>
+
+      <label class="block">
+        <span class="text-sm font-medium">Infláció (%)</span>
+        <input id="inflationRate" type="number" value="3" step="0.1" class="w-full border rounded-xl px-3 py-2">
+      </label>
+
+      <label class="block">
+        <span class="text-sm font-medium">Kezdő életkor</span>
+        <input id="startingAge" type="number" value="46" class="w-full border rounded-xl px-3 py-2">
+      </label>
+
+      <label class="block">
+        <span class="text-sm font-medium">Kiválasztott év megtekintéshez</span>
+        <input id="selectedYear" type="number" value="10" class="w-full border rounded-xl px-3 py-2">
+      </label>
+
+      <button onclick="calculate()" class="w-full bg-blue-600 text-white rounded-xl px-4 py-2 font-medium hover:bg-blue-700 mt-4">
+        Számítás
+      </button>
+    </section>
+
+    <!-- KÖZÉPSŐ OSZLOP – grafikon + eredmények -->
+    <section class="bg-white p-6 rounded-2xl shadow space-y-4 flex flex-col w-full">
+      <canvas id="chart" class="w-full h-64"></canvas>
+      <div id="results" class="text-sm"></div>
+    </section>
+
+    <!-- JOBB OSZLOP – valós adatok + JSON -->
+    <section class="bg-white p-6 rounded-2xl shadow space-y-4 max-w-sm">
+  <h2 class="font-semibold text-lg mb-2">Valós befektetési eredmény bevitele</h2>
+
+  <div class="space-y-4">
+    <label class="block">
+      <span class="text-sm font-medium">Év kiválasztása</span>
+      <input id="realYear" type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2">
+    </label>
+
+    <label class="block">
+      <span class="text-sm font-medium">Valós eredmény (Ft)</span>
+      <input id="realValue" type="number" placeholder="Írd be az értéket!" class="w-full border rounded-xl px-3 py-2">
+    </label>
+
+    <label class="block">
+      <span class="text-sm font-medium">Valós kamat (%)</span>
+      <input id="realRate" type="number" step="0.1" placeholder="pl. 5" class="w-full border rounded-xl px-3 py-2">
+    </label>
+
+    <label class="block">
+      <span class="text-sm font-medium">Valós infláció (%)</span>
+      <input id="realInflation" type="number" step="0.1" placeholder="pl. 3" class="w-full border rounded-xl px-3 py-2">
+    </label>
+  </div>
+
+  <button onclick="saveRealValue()" class="w-full bg-green-600 text-white rounded-xl px-4 py-2 font-medium hover:bg-green-700 mt-4">
+    Mentés
+  </button>
+
+  <div class="mt-6 border-t pt-4 space-y-4">
+    <h2 class="font-semibold text-lg mb-2">JSON mentés / betöltés</h2>
+
+    <button onclick="exportJSON()" class="w-full bg-purple-600 text-white rounded-xl px-4 py-2 font-medium hover:bg-purple-700">
+      JSON exportálása
+    </button>
+
+    <input type="file" id="jsonFileInput" accept=".json" class="hidden">
+
+    <button onclick="triggerJSONUpload()" 
+        class="w-full bg-yellow-600 text-white rounded-xl px-4 py-2 font-medium hover:bg-yellow-700">
+  JSON betöltése
+</button>
+  </div>
+</section>
+
+  </main>
+
+  <script>
+    let chart;
+    let realValues = {};
+
+    const saved = localStorage.getItem('realValues');
+    if (saved) realValues = JSON.parse(saved);
+
+    function saveRealValue() {
+      const year = parseInt(document.getElementById("realYear").value);
+      const value = parseFloat(document.getElementById("realValue").value);
+      const rate = parseFloat(document.getElementById("realRate").value);
+      const inflation = parseFloat(document.getElementById("realInflation").value);
+
+      if (!year) return alert("Adj meg egy évet!");
+
+      realValues[year] = {
+        value: isNaN(value) ? null : value,
+        rate: isNaN(rate) ? null : rate,
+        inflation: isNaN(inflation) ? null : inflation
+      };
+
+      localStorage.setItem('realValues', JSON.stringify(realValues));
+      alert("Mentve!");
+      calculate();
+    }
+
+    function calculate() {
+      const initialCapital = parseFloat(document.getElementById("initialCapital").value) || 0;
+      const monthlyPayment = parseFloat(document.getElementById("monthlyPayment").value) || 0;
+      const years = parseInt(document.getElementById("years").value) || 0;
+      const interestRate = parseFloat(document.getElementById("interestRate").value) || 0;
+      const inflationRate = parseFloat(document.getElementById("inflationRate").value) || 0;
+      const startingAge = parseInt(document.getElementById("startingAge").value) || 0;
+      const selectedYear = parseInt(document.getElementById("selectedYear").value) || 0;
+
+      let tervInflNélkül = initialCapital;
+      let tervInflációval = initialCapital;
+      let valósTerv = initialCapital;
+
+      const yearsArr = [];
+      const inflNélkülArr = [];
+      const inflációvalArr = [];
+      const valósArr = [];
+
+      for (let év = 1; év <= years; év++) {
+        tervInflNélkül = tervInflNélkül * (1 + interestRate / 100) + monthlyPayment * 12;
+        tervInflációval = tervInflációval * (1 + (interestRate - inflationRate) / 100) + monthlyPayment * 12 * (100 - inflationRate) / 100;
+
+        // valós adatok
+        if (realValues[év]) {
+          const { value, rate, inflation } = realValues[év];
+          if (value) {
+            valósTerv = value;
+          } else {
+            const rRate = rate ?? interestRate;
+            const rInfl = inflation ?? inflationRate;
+            valósTerv = valósTerv * (1 + (rRate - rInfl) / 100) + monthlyPayment * 12 * (100 - rInfl) / 100;
+          }
+          valósArr.push(Math.round(valósTerv));
+        } else {
+          valósTerv = valósTerv * (1 + (interestRate - inflationRate) / 100) + monthlyPayment * 12 * (100 - inflationRate) / 100;
+          valósArr.push(null);
+        }
+
+        yearsArr.push(`${év}. év `);
+        inflNélkülArr.push(Math.round(tervInflNélkül));
+        inflációvalArr.push(Math.round(tervInflációval));
+      }
+
+      const ctx = document.getElementById("chart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: yearsArr,
+          datasets: [
+            { label: "Terv infláció nélkül", data: inflNélkülArr, borderColor: "#64b5f6", borderDash: [6, 6], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, fill: false },
+            { label: "Terv inflációval", data: inflációvalArr, borderColor: "#81c784", borderDash: [6, 6], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, fill: false },
+            { label: "Valós eredmény", data: valósArr, borderColor: "#f44336", borderWidth: 2, pointRadius: 0, fill: false, spanGaps: true }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: "bottom", labels: { color: '#e0e0e0' } } },
+          scales: {
+            x: { ticks: { color: '#e0e0e0' }, grid: { color: '#444' } },
+            y: { ticks: { color: '#e0e0e0' }, grid: { color: '#444' } }
+          }
+        }
+      });
+
+      // jobb oldali eredmény
+      let resultHTML = `<h2 class='font-semibold text-lg mb-2'>${selectedYear}. év eredményei</h2>`;
+      resultHTML += `<p>Életkor: <strong>${startingAge + selectedYear} év</strong></p>`;
+      resultHTML += `<p>Terv infláció nélkül: <strong>${inflNélkülArr[selectedYear - 1].toLocaleString()} Ft</strong></p>`;
+      resultHTML += `<p>Terv inflációval: <strong>${inflációvalArr[selectedYear - 1].toLocaleString()} Ft</strong></p>`;
+      if (realValues[selectedYear]?.value || valósArr[selectedYear - 1]) {
+        resultHTML += `<p>Valós eredmény: <strong>${(valósArr[selectedYear - 1] || realValues[selectedYear].value).toLocaleString()} Ft</strong></p>`;
+      }
+      document.getElementById("results").innerHTML = resultHTML;
+    }
+
+    calculate();
+	
+	function exportJSON() {
+  const data = {
+    initialCapital: document.getElementById("initialCapital").value,
+    monthlyPayment: document.getElementById("monthlyPayment").value,
+    years: document.getElementById("years").value,
+    interestRate: document.getElementById("interestRate").value,
+    inflationRate: document.getElementById("inflationRate").value,
+    startingAge: document.getElementById("startingAge").value,
+    selectedYear: document.getElementById("selectedYear").value,
+    realValues: realValues
+  };
+
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "befektetes.json";
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+function importJSON() {
+  const fileInput = document.getElementById("jsonFileInput");
+  const file = fileInput.files[0];
+
+  if (!file) {
+    alert("Válassz ki egy JSON fájlt!");
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = JSON.parse(e.target.result);
+
+      // mezők visszatöltése
+      document.getElementById("initialCapital").value = data.initialCapital ?? 0;
+      document.getElementById("monthlyPayment").value = data.monthlyPayment ?? 0;
+      document.getElementById("years").value = data.years ?? 0;
+      document.getElementById("interestRate").value = data.interestRate ?? 0;
+      document.getElementById("inflationRate").value = data.inflationRate ?? 0;
+      document.getElementById("startingAge").value = data.startingAge ?? 0;
+      document.getElementById("selectedYear").value = data.selectedYear ?? 1;
+
+      // valós adatok visszatöltése
+      realValues = data.realValues ?? {};
+      localStorage.setItem('realValues', JSON.stringify(realValues));
+
+      alert("JSON sikeresen betöltve!");
+      calculate();
+
+    } catch (err) {
+      alert("Hibás JSON fájl!");
+    }
+  };
+
+  reader.readAsText(file);
+}
+
+function triggerJSONUpload() {
+  document.getElementById("jsonFileInput").click();
+}
+	
+  </script>
+</body>
+</html>
